@@ -1,122 +1,134 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useState } from 'react'
+import { getRepository } from './repositories/RepositoryFactory'
+import { addTransaction, getSnapshot } from './services/budgetService'
+import type { BudgetSnapshot } from './types'
+import { downloadBackup, readBackupFile } from './utils/backupFile'
+import { addDays, getTodayLocal } from './utils/dates'
+import { formatMYR } from './utils/money'
 
-function App() {
-  const [count, setCount] = useState(0)
+// TEMPORARY Week 3 check screen. Week 4 replaces it with the real dashboard.
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+const repo = getRepository()
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+/** First run only: one account with RM1,000 and a 30-day pay cycle starting today. */
+async function ensureSetup(todayLocal: string) {
+  if ((await repo.getPayCycle(todayLocal)) !== undefined) return
+  await repo.saveAccount({
+    id: 'account-main',
+    name: 'Main',
+    openingBalance: 100_000,
+    createdAt: new Date().toISOString(),
+  })
+  await repo.savePayCycle({
+    id: 'cycle-1',
+    startDate: todayLocal,
+    endDate: addDays(todayLocal, 29),
+    income: 0,
+  })
 }
 
-export default App
+export default function App() {
+  const [snapshot, setSnapshot] = useState<BudgetSnapshot | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    const todayLocal = getTodayLocal()
+    await ensureSetup(todayLocal)
+    setSnapshot(await getSnapshot(repo, todayLocal, new Date().toISOString()))
+  }, [])
+
+  // Wraps every action so a failure shows on screen instead of vanishing into the console.
+  const run = useCallback(async (action: () => Promise<void>) => {
+    try {
+      setError(null)
+      await action()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }, [])
+
+  useEffect(() => {
+    void run(refresh)
+  }, [run, refresh])
+
+  const spend = (amount: number) =>
+    run(async () => {
+      const todayLocal = getTodayLocal()
+      const nowIso = new Date().toISOString()
+      setSnapshot(
+        await addTransaction(
+          repo,
+          {
+            id: crypto.randomUUID(),
+            accountId: 'account-main',
+            amount,
+            type: 'expense',
+            category: 'Food',
+            description: 'Week 3 test',
+            date: todayLocal,
+            createdAt: nowIso,
+          },
+          todayLocal,
+          nowIso,
+        ),
+      )
+    })
+
+  const exportData = () =>
+    run(async () => downloadBackup(await repo.exportBackup(new Date().toISOString())))
+
+  const importData = (file: File) =>
+    run(async () => {
+      await repo.importBackup(await readBackupFile(file))
+      await refresh()
+    })
+
+  return (
+    <main className="mx-auto max-w-md space-y-4 p-6">
+      <h1 className="text-2xl font-bold">Week 3 storage check</h1>
+
+      {error && <p className="rounded bg-red-100 p-3 text-red-800">{error}</p>}
+
+      {snapshot ? (
+        <dl className="grid grid-cols-2 gap-2">
+          <dt>Balance</dt>
+          <dd>{formatMYR(snapshot.currentBalance)}</dd>
+          <dt>Available</dt>
+          <dd>{formatMYR(snapshot.availableBalance)}</dd>
+          <dt>Days left</dt>
+          <dd>{snapshot.remainingDays}</dd>
+          <dt>Daily allowance</dt>
+          <dd>{formatMYR(snapshot.dailyAllowance)}</dd>
+          <dt>Spent today</dt>
+          <dd>{formatMYR(snapshot.spentToday)}</dd>
+          <dt>Remaining today</dt>
+          <dd>{formatMYR(snapshot.remainingToday)}</dd>
+        </dl>
+      ) : (
+        <p>Loading...</p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <button className="rounded bg-blue-600 px-3 py-2 text-white" onClick={() => void spend(1_000)}>
+          Spend RM10
+        </button>
+        <button className="rounded bg-gray-700 px-3 py-2 text-white" onClick={() => void exportData()}>
+          Export backup
+        </button>
+        <label className="cursor-pointer rounded bg-gray-700 px-3 py-2 text-white">
+          Import backup
+          <input
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void importData(file)
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
+    </main>
+  )
+}
