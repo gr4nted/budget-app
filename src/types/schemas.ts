@@ -33,6 +33,7 @@ const localDate = z
 export const userProfileSchema: z.ZodType<UserProfile> = z.object({
     currency: z.literal('MYR'),
     timezone: nonEmpty,
+    name: nonEmpty.optional(),
 })
 
 export const accountSchema: z.ZodType<Account> = z.object({

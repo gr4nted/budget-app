@@ -39,3 +39,39 @@ export function isWeekend(date: LocalDate): boolean {
     const day = new Date(toUtcMs(date)).getUTCDay() // 0 = Sunday, 6 = Saturday
     return day === 0 || day === 6
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function dateParts(date: LocalDate) {
+    const [y, m, d] = date.split('-').map(Number)
+    return {
+        day: d,
+        month: MONTHS[m - 1],
+        weekday: WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()],
+    }
+}
+
+/** '2026-12-21' becomes '21 Dec'. */
+export function formatShortDate(date: LocalDate): string {
+    const { day, month } = dateParts(date)
+    return `${day} ${month}`
+}
+
+/** 'Today', 'Yesterday', or e.g. 'Sun 20 Dec'. */
+export function formatDayHeading(date: LocalDate, todayLocal: LocalDate): string {
+    if (date === todayLocal) return 'Today'
+    if (date === addDays(todayLocal, -1)) return 'Yesterday'
+    const { weekday, day, month } = dateParts(date)
+    return `${weekday} ${day} ${month}`
+}
+
+/** Based on the hour in the user's timezone, not the device's. */
+export function getGreeting(now: Date, timeZone = 'Asia/Kuala_Lumpur'): string {
+    const hour = Number(
+        new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(now),
+    )
+    if (hour < 12) return 'Good morning'
+    if (hour < 18) return 'Good afternoon'
+    return 'Good evening'
+}

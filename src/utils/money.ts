@@ -16,3 +16,22 @@ export function assertPositiveSen(value: number, label = 'amount'): void {
         throw new RangeError(`${label} must be a positive integer number of sen`)
     }
 }
+
+/**
+ * Turns what a person types ("12.5", "RM 1,200.50", "7") into integer sen.
+ * Works on the digits directly, so there is no floating-point rounding.
+ * Returns null for anything that is not a plain amount.
+ */
+export function parseRinggitToSen(input: string): Sen | null {
+    const cleaned = input.replace(/rm/gi, '').replace(/[,\s]/g, '')
+    const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(cleaned)
+    if (match === null) return null
+    const [, whole, fraction = ''] = match
+    const sen = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+    return Number.isSafeInteger(sen) ? sen : null
+}
+
+/** The reverse, for filling an edit form: 4550 becomes "45.50". */
+export function senToInputValue(sen: Sen): string {
+    return `${Math.trunc(sen / 100)}.${String(sen % 100).padStart(2, '0')}`
+}

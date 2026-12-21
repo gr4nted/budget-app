@@ -22,3 +22,21 @@ export async function addTransaction(
     await repo.saveTransaction(transaction)
     return getSnapshot(repo, todayLocal, nowIso)
 }
+
+/** Wipes everything by importing an empty backup, which already runs as one all-or-nothing step. */
+export async function eraseAllData(repo: BudgetRepository, nowIso: IsoTimestamp): Promise<void> {
+    await repo.importBackup({
+        app: 'budget-app',
+        version: 1,
+        exportedAt: nowIso,
+        data: {
+            accounts: [],
+            transactions: [],
+            commitments: [],
+            wishlistHolds: [],
+            budgets: [],
+            payCycles: [],
+            settings: [],
+        },
+    })
+}

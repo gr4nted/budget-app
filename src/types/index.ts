@@ -8,6 +8,7 @@ export type IsoTimestamp = string
 export interface UserProfile {
     currency: 'MYR'
     timezone: string // 'Asia/Kuala_Lumpur'
+    name?: string
 }
 
 export interface Account {
