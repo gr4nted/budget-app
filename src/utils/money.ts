@@ -9,3 +9,10 @@ export function formatMYR(sen: Sen): string {
     })
     return `${sign}RM${ringgit}`
 }
+
+/** Guards the engine against floats, zero, negatives and NaN. */
+export function assertPositiveSen(value: number, label = 'amount'): void {
+    if (!Number.isInteger(value) || value <= 0) {
+        throw new RangeError(`${label} must be a positive integer number of sen`)
+    }
+}

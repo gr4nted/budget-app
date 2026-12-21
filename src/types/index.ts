@@ -26,6 +26,8 @@ export interface Transaction {
     description: string
     date: LocalDate
     createdAt: IsoTimestamp
+    /** Set when this expense pays a Commitment. Such payments are not discretionary spending. */
+    commitmentId?: string
 }
 
 export interface Commitment {
@@ -60,4 +62,25 @@ export interface WishlistHold {
     expiresAt: IsoTimestamp // createdAt + 24h
     status: 'holding' | 'purchased' | 'skipped_to_goal'
     goalId?: string
+}
+
+/** Everything the engine needs, handed to it by the caller. The engine never reads a database. */
+export interface BudgetState {
+    accounts: Account[]
+    transactions: Transaction[]
+    commitments: Commitment[]
+    wishlistHolds: WishlistHold[]
+    payCycle: PayCycle
+}
+
+export interface BudgetSnapshot {
+    currentBalance: Sen
+    reservedAmount: Sen
+    heldAmount: Sen // active 24-hour wishlist holds
+    availableBalance: Sen
+    remainingDays: number
+    dailyAllowance: Sen // target allowance at the start of today
+    spentToday: Sen // discretionary spending logged on todayLocal
+    remainingToday: Sen // dailyAllowance - spentToday
+    totalSpent: Sen // all spending in the current cycle up to today
 }

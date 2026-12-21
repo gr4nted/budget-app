@@ -23,3 +23,7 @@ The engine never calls `new Date()`; callers pass `todayLocal` and `nowIso`.
 6. Guardrails inform and never block a purchase.
 7. Single account in the MVP. Transfers between accounts are out of scope until later.
 8. No pending/uncleared transactions in the MVP.
+9. Transactions dated after `todayLocal` are ignored until their day arrives.
+10. An expense that pays a commitment carries `commitmentId`. It lowers balance but is not discretionary: it never counts toward `spentToday` or the forecast, and it still counts in cycle `totalSpent`.
+11. A hold is active while `status = 'holding'` and `expiresAt` is later than `nowIso`. Expiry needs no stored status.
+12. Forecasts average only full days before today, over the history that exists (up to 7 or 14 days).
