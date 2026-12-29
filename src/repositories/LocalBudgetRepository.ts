@@ -4,7 +4,10 @@ import {
   backupSchema,
   budgetSchema,
   commitmentSchema,
+  contributionSchema,
   payCycleSchema,
+  recurringCommitmentSchema,
+  savingsGoalSchema,
   transactionSchema,
   userProfileSchema,
   wishlistHoldSchema,
@@ -18,11 +21,14 @@ import type {
   IsoTimestamp,
   LocalDate,
   PayCycle,
+  RecurringCommitment,
+  SavingsContribution,
+  SavingsGoal,
   Transaction,
   UserProfile,
   WishlistHold,
 } from '../types'
-import type { BudgetRepository, TransactionFilter } from './BudgetRepository'
+import type { BudgetRepository, ResolveHoldInput, StartCycleInput, TransactionFilter } from './BudgetRepository'
 
 const PROFILE_KEY = 'profile'
 
@@ -71,6 +77,37 @@ export class LocalBudgetRepository implements BudgetRepository {
     await this.db.commitments.put(commitmentSchema.parse(commitment))
   }
 
+  async deleteCommitment(id: string): Promise<void> {
+    await this.db.commitments.delete(id)
+  }
+
+  async applyCommitmentChanges(changes: { upsert: Commitment[]; remove: string[] }): Promise<void> {
+    const upsert = changes.upsert.map((c) => commitmentSchema.parse(c)) // validate before writing
+    await this.db.transaction('rw', this.db.commitments, async () => {
+      await this.db.commitments.bulkDelete(changes.remove)
+      await this.db.commitments.bulkPut(upsert)
+    })
+  }
+
+  // Recurring commitments
+
+  getRecurringCommitments(): Promise<RecurringCommitment[]> {
+    return this.db.recurringCommitments.toArray()
+  }
+
+  async saveRecurringCommitment(recurring: RecurringCommitment): Promise<void> {
+    await this.db.recurringCommitments.put(recurringCommitmentSchema.parse(recurring))
+  }
+
+  async deleteRecurringCommitment(id: string): Promise<void> {
+    await this.db.transaction('rw', this.db.recurringCommitments, this.db.commitments, async () => {
+      await this.db.commitments
+        .filter((c) => c.recurringId === id && c.status === 'upcoming')
+        .delete()
+      await this.db.recurringCommitments.delete(id)
+    })
+  }
+
   async payCommitment(commitmentId: string, payment: Transaction): Promise<void> {
     const parsed = transactionSchema.parse({ ...payment, commitmentId })
 
@@ -96,6 +133,28 @@ export class LocalBudgetRepository implements BudgetRepository {
     await this.db.wishlistHolds.put(wishlistHoldSchema.parse(hold))
   }
 
+  async resolveHold(input: ResolveHoldInput): Promise<void> {
+    const hold = wishlistHoldSchema.parse(input.hold)
+    if (hold.status === 'holding') throw new Error('A resolved hold cannot still be holding')
+    const transaction = input.transaction && transactionSchema.parse(input.transaction)
+    const contribution = input.contribution && contributionSchema.parse(input.contribution)
+
+    await this.db.transaction(
+      'rw',
+      this.db.wishlistHolds,
+      this.db.transactions,
+      this.db.savingsContributions,
+      async () => {
+        const existing = await this.db.wishlistHolds.get(hold.id)
+        if (!existing) throw new Error(`Hold ${hold.id} not found`)
+        if (existing.status !== 'holding') throw new Error(`Hold ${hold.id} is already ${existing.status}`)
+        await this.db.wishlistHolds.put(hold)
+        if (transaction) await this.db.transactions.put(transaction)
+        if (contribution) await this.db.savingsContributions.put(contribution)
+      },
+    )
+  }
+
   // Budgets
 
   getBudgets(): Promise<Budget[]> {
@@ -104,6 +163,37 @@ export class LocalBudgetRepository implements BudgetRepository {
 
   async saveBudget(budget: Budget): Promise<void> {
     await this.db.budgets.put(budgetSchema.parse(budget))
+  }
+
+  async deleteBudget(id: string): Promise<void> {
+    await this.db.budgets.delete(id)
+  }
+
+  // Savings goals
+
+  getGoals(): Promise<SavingsGoal[]> {
+    return this.db.savingsGoals.toArray()
+  }
+
+  async saveGoal(goal: SavingsGoal): Promise<void> {
+    await this.db.savingsGoals.put(savingsGoalSchema.parse(goal))
+  }
+
+  async deleteGoal(id: string): Promise<void> {
+    // Both deletes succeed together or neither happens, so money is never left allocated
+    // to a goal that no longer exists.
+    await this.db.transaction('rw', this.db.savingsGoals, this.db.savingsContributions, async () => {
+      await this.db.savingsContributions.where('goalId').equals(id).delete()
+      await this.db.savingsGoals.delete(id)
+    })
+  }
+
+  getContributions(): Promise<SavingsContribution[]> {
+    return this.db.savingsContributions.toArray()
+  }
+
+  async saveContribution(contribution: SavingsContribution): Promise<void> {
+    await this.db.savingsContributions.put(contributionSchema.parse(contribution))
   }
 
   // Pay cycles
@@ -117,6 +207,25 @@ export class LocalBudgetRepository implements BudgetRepository {
 
   async savePayCycle(cycle: PayCycle): Promise<void> {
     await this.db.payCycles.put(payCycleSchema.parse(cycle))
+  }
+
+  getPayCycles(): Promise<PayCycle[]> {
+    return this.db.payCycles.orderBy('startDate').toArray()
+  }
+
+  async startCycle(input: StartCycleInput): Promise<void> {
+    // Validate everything first, then write it all in one step.
+    const cycle = payCycleSchema.parse(input.cycle)
+    const previous = input.previous && payCycleSchema.parse(input.previous)
+    const income = input.income && transactionSchema.parse(input.income)
+    const budgets = input.budgets.map((b) => budgetSchema.parse(b))
+
+    await this.db.transaction('rw', this.db.payCycles, this.db.transactions, this.db.budgets, async () => {
+      if (previous) await this.db.payCycles.put(previous)
+      await this.db.payCycles.put(cycle)
+      if (income) await this.db.transactions.put(income)
+      await this.db.budgets.bulkPut(budgets)
+    })
   }
 
   // Profile
@@ -133,15 +242,17 @@ export class LocalBudgetRepository implements BudgetRepository {
   // Engine input
 
   async loadState(todayLocal: LocalDate): Promise<BudgetState | null> {
-    const [accounts, transactions, commitments, wishlistHolds, payCycle] = await Promise.all([
-      this.getAccounts(),
-      this.getTransactions(),
-      this.getCommitments(),
-      this.getWishlistHolds(),
-      this.getPayCycle(todayLocal),
-    ])
+    const [accounts, transactions, commitments, wishlistHolds, contributions, payCycle] =
+      await Promise.all([
+        this.getAccounts(),
+        this.getTransactions(),
+        this.getCommitments(),
+        this.getWishlistHolds(),
+        this.getContributions(),
+        this.getPayCycle(todayLocal),
+      ])
     if (payCycle === undefined) return null
-    return { accounts, transactions, commitments, wishlistHolds, payCycle }
+    return { accounts, transactions, commitments, wishlistHolds, contributions, payCycle }
   }
 
   // Backup
@@ -160,6 +271,9 @@ export class LocalBudgetRepository implements BudgetRepository {
         budgets: await this.db.budgets.toArray(),
         payCycles: await this.db.payCycles.toArray(),
         settings: await this.db.settings.toArray(),
+        savingsGoals: await this.db.savingsGoals.toArray(),
+        savingsContributions: await this.db.savingsContributions.toArray(),
+        recurringCommitments: await this.db.recurringCommitments.toArray(),
       },
     }))
   }
@@ -177,6 +291,9 @@ export class LocalBudgetRepository implements BudgetRepository {
       await this.db.budgets.bulkPut(data.budgets)
       await this.db.payCycles.bulkPut(data.payCycles)
       await this.db.settings.bulkPut(data.settings)
+      await this.db.savingsGoals.bulkPut(data.savingsGoals)
+      await this.db.savingsContributions.bulkPut(data.savingsContributions)
+      await this.db.recurringCommitments.bulkPut(data.recurringCommitments)
     })
   }
 }
