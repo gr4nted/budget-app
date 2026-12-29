@@ -105,3 +105,17 @@ The engine never calls `new Date()`; callers pass `todayLocal` and `nowIso`.
 - Savings progress: percent saved across all goals (savings beyond a goal's target are not counted). Goals are judged on pace only once there is a week of saving and a target date. Watch if some judged goals are behind, concern if all of them are.
 - Bill coverage: balance less holds and goal savings, compared with the bills still due by the end of the cycle. Good at 1.5 times the bills or more, watch from 1 to under 1.5, concern below 1. An overdue bill makes an otherwise good result a watch.
 - Projected cash position: the three forecast methods. Good if all end the cycle with money, watch if some run out, concern if all do.
+
+## Input checks and limits
+
+- Every route into the database (forms, setup, import) uses the same limits: amounts above zero and up to RM10,000,000; names up to 100 characters, categories 50, descriptions 300; dates between 2000-01-01 and 2100-12-31. Text is trimmed.
+- Saving a transaction never silently fails the user's intent: the form warns about a likely duplicate (same type, amount, category, date and description), a date more than a year ahead or behind, or a date before this cycle starts. These are warnings with "Save anyway", never blocks. Date warnings only apply to new transactions or a changed date, so editing the note on an old one stays quiet.
+- A refund larger than the spending in its category leaves that category at zero (never negative) and still raises the balance.
+- A bill payment is not discretionary spending: it uses money that was already reserved, so paying a bill never changes the daily allowance.
+- Deleting an old transaction changes the balance, so it changes the allowance of the current cycle.
+
+## Backups
+
+- A backup is accepted only if the whole file is valid: no duplicate ids, every transaction points to an existing account, every contribution to an existing goal, every budget to an existing cycle, and any saved profile is valid. A bad file changes nothing.
+- Restoring or erasing first downloads a safety copy of the current data.
+- The backup id stays `budget-app`, version 1, so older backups keep working.

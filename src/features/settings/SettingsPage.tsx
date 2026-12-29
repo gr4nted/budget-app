@@ -5,7 +5,8 @@ import { Card, ErrorNote } from '../../components/shared/ui'
 import { getRepository } from '../../repositories/RepositoryFactory'
 import { eraseAllData } from '../../services/budgetService'
 import { useBudgetStore } from '../../stores/useBudgetStore'
-import { downloadBackup, readBackupFile } from '../../utils/backupFile'
+import { backupSchema } from '../../types/schemas'
+import { describeBackupError, downloadBackup, readBackupFile } from '../../utils/backupFile'
 import { errorMessage } from '../../utils/errors'
 
 const buttonClass = 'rounded-full bg-ink px-5 py-3 font-medium text-paper'
@@ -16,14 +17,19 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, describe: (e: unknown) => string = errorMessage) {
     setError(null)
     setNotice(null)
     try {
       await action()
     } catch (e) {
-      setError(errorMessage(e))
+      setError(describe(e))
     }
+  }
+
+  /** Before anything is replaced or erased, keep a copy of what is there now. */
+  async function saveSafetyCopy(prefix: string) {
+    downloadBackup(await getRepository().exportBackup(new Date().toISOString()), prefix)
   }
 
   const exportData = () =>
@@ -34,16 +40,26 @@ export default function SettingsPage() {
 
   const importData = (file: File) =>
     run(async () => {
-      if (!window.confirm('Importing replaces ALL data on this device. Continue?')) return
-      await getRepository().importBackup(await readBackupFile(file))
+      // Check the file first, so a bad one never triggers a download or a prompt.
+      const raw = await readBackupFile(file)
+      backupSchema.parse(raw)
+      const sure = window.confirm(
+        'Restoring replaces everything on this device with the contents of this file. A copy of your current data will download first. Continue?',
+      )
+      if (!sure) return
+      await saveSafetyCopy('pocket-before-restore')
+      await getRepository().importBackup(raw)
       await load()
-      setNotice('Backup restored.')
-    })
+      setNotice('Backup restored. A copy of what was here before was downloaded.')
+    }, describeBackupError)
 
   const eraseData = () =>
     run(async () => {
-      const sure = window.confirm('Erase ALL data on this device? Export a backup first. This cannot be undone.')
+      const sure = window.confirm(
+        'Erase ALL data on this device? A backup of your current data will download first, so you can restore it later. This cannot be undone.',
+      )
       if (!sure) return
+      await saveSafetyCopy('pocket-before-erase')
       await eraseAllData(getRepository(), new Date().toISOString())
       await load() // with no data left, the app returns to the setup screen
     })

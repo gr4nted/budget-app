@@ -1,6 +1,6 @@
 {
-  "name": "Budget",
-  "short_name": "Budget",
+  "name": "Pocket",
+  "short_name": "Pocket",
   "description": "A private budgeting app that works offline. Your records stay on your device.",
   "id": "./",
   "start_url": "./",

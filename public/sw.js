@@ -1,4 +1,4 @@
-// Service worker for the Budget app. It keeps the app itself available offline.
+// Service worker for the Pocket app. It keeps the app itself available offline.
 // It never touches financial data: that lives in IndexedDB, which works offline on its own.
 //
 // vite.config.ts fills in VERSION and PRECACHE when the app is built, so this file is only
@@ -8,7 +8,9 @@
 const VERSION = '__VERSION__'
 const PRECACHE = /*__PRECACHE__*/[]
 
-const CACHE_PREFIX = 'budget-shell-'
+const CACHE_PREFIX = 'pocket-shell-'
+// Caches from before the app was renamed. They are deleted once, so they do not linger.
+const LEGACY_PREFIXES = ['budget-shell-']
 const CACHE = CACHE_PREFIX + VERSION
 
 const inScope = (path) => new URL(path, self.registration.scope).href
@@ -28,7 +30,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) {
-        if (name.startsWith(CACHE_PREFIX) && name !== CACHE) await caches.delete(name)
+        const ours = name.startsWith(CACHE_PREFIX) || LEGACY_PREFIXES.some((p) => name.startsWith(p))
+        if (ours && name !== CACHE) await caches.delete(name)
       }
       await self.clients.claim()
     })(),
@@ -44,7 +47,9 @@ self.addEventListener('fetch', (event) => {
 
 async function answer(request) {
   const cache = await caches.open(CACHE)
-  const hit = await cache.match(request, { ignoreSearch: true })
+  // ignoreVary: some hosts send "Vary: Origin", and module scripts and CSS are requested with an
+  // Origin header that the install-time download did not have, so a strict match would miss offline.
+  const hit = await cache.match(request, { ignoreSearch: true, ignoreVary: true })
   if (hit) return hit
   // Opening the app from the home screen or a bookmark: always give the app shell.
   if (request.mode === 'navigate') {

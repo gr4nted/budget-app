@@ -42,10 +42,42 @@ function offlineServiceWorker(): Plugin {
   }
 }
 
+/**
+ * Tells the browser what the app may load and connect to. The app only ever needs its own files,
+ * so anything else, such as an injected script, is refused. Added to the built page only: the dev
+ * server needs inline scripts. When cloud sync arrives, its address is added to `connect-src`.
+ */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'", // charts and React set inline style attributes
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'budget-content-security-policy',
+    apply: 'build',
+    transformIndexHtml() {
+      return [
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY }, injectTo: 'head-prepend' },
+        { tag: 'meta', attrs: { name: 'referrer', content: 'no-referrer' }, injectTo: 'head-prepend' },
+      ]
+    },
+  }
+}
+
 export default defineConfig({
   // Relative paths, so the built app works from any folder or address.
   base: './',
-  plugins: [react(), tailwindcss(), offlineServiceWorker()],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy(), offlineServiceWorker()],
   test: {
     environment: 'node', // the engine is plain TypeScript, so no browser is needed
     include: ['tests/**/*.test.ts'],

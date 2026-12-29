@@ -120,6 +120,8 @@ describe('goals in the repository', () => {
 describe('backup with goals', () => {
   it('round-trips budgets, goals and contributions', async () => {
     const source = freshDb()
+    // A budget always belongs to a real cycle, and a backup that says otherwise is refused on import.
+    await source.repo.savePayCycle({ id: 'c1', startDate: '2026-12-10', endDate: '2027-01-09', income: 0 })
     await source.repo.saveBudget(budget())
     await source.repo.saveGoal(goal())
     await source.repo.saveContribution(contribution())

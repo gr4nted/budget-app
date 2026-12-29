@@ -5,6 +5,7 @@ import { useBudgetStore } from '../../stores/useBudgetStore'
 import { useUiStore } from '../../stores/uiStore'
 import type { Transaction } from '../../types'
 import { transactionSchema } from '../../types/schemas'
+import { checkTransaction, type TransactionCheck } from '../../engine/transactionChecks'
 import { categoriesFor } from '../../utils/categories'
 import { errorMessage } from '../../utils/errors'
 import { parseRinggitToSen, senToInputValue } from '../../utils/money'
@@ -44,6 +45,9 @@ function FormSheet({ editingId }: { editingId: string | null }) {
   const [saving, setSaving] = useState(false)
   // Set when a new expense today looks like an impulse buy, until the person decides.
   const [warning, setWarning] = useState<GuardrailReason[] | null>(null)
+  // Set when the entry looks like a duplicate or has an odd date, until the person decides.
+  const [checks, setChecks] = useState<TransactionCheck[] | null>(null)
+  const [checksAccepted, setChecksAccepted] = useState(false)
 
   // A payment that settles a commitment must stay an expense.
   const typeLocked = editing?.commitmentId !== undefined
@@ -59,7 +63,7 @@ function FormSheet({ editingId }: { editingId: string | null }) {
     if (!categoriesFor(next).includes(category)) setCategory(categoriesFor(next)[0])
   }
 
-  async function submit(event?: FormEvent, skipGuardrail = false) {
+  async function submit(event?: FormEvent, skipGuardrail = false, acceptChecks = checksAccepted) {
     event?.preventDefault()
     const sen = parseRinggitToSen(amount)
     if (sen === null || sen === 0) {
@@ -87,6 +91,15 @@ function FormSheet({ editingId }: { editingId: string | null }) {
     if (!parsed.success) {
       setError(parsed.error.issues[0].message)
       return
+    }
+
+    // A quick look for duplicates and odd dates. It asks once and never blocks.
+    if (!acceptChecks && state) {
+      const found = checkTransaction(state.transactions, parsed.data, todayLocal, state.payCycle, editing?.date)
+      if (found.length > 0) {
+        setChecks(found)
+        return
+      }
     }
 
     // Only a new purchase made today is worth pausing on. Logging something already bought
@@ -201,6 +214,33 @@ function FormSheet({ editingId }: { editingId: string | null }) {
 
         <ErrorNote message={error} />
 
+        {checks !== null && warning === null && (
+          <div role="alert" className="space-y-3 rounded-2xl bg-ink/5 p-4">
+            <p className="font-bold">Double-check this</p>
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {checks.map((c) => (
+                <li key={c.kind}>{c.message}</li>
+              ))}
+            </ul>
+            <div className="grid gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setChecksAccepted(true)
+                  setChecks(null)
+                  void submit(undefined, false, true)
+                }}
+                className="rounded-full bg-lime py-3 font-bold"
+              >
+                Save anyway
+              </button>
+              <button type="button" onClick={() => setChecks(null)} className="py-2 font-medium text-ink/60">
+                Go back and edit
+              </button>
+            </div>
+          </div>
+        )}
+
         {warning !== null && (
           <div className="space-y-3 rounded-2xl bg-lime/40 p-4">
             <p className="font-bold">Worth a pause before you spend this</p>
@@ -230,7 +270,7 @@ function FormSheet({ editingId }: { editingId: string | null }) {
           </div>
         )}
 
-        <div className={warning !== null ? 'hidden' : 'flex gap-3'}>
+        <div className={warning !== null || checks !== null ? 'hidden' : 'flex gap-3'}>
           {editing && (
             <button
               type="button"

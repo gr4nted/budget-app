@@ -6,6 +6,7 @@ import {
   commitmentSchema,
   contributionSchema,
   payCycleSchema,
+  PROFILE_SETTING_KEY,
   recurringCommitmentSchema,
   savingsGoalSchema,
   transactionSchema,
@@ -30,7 +31,7 @@ import type {
 } from '../types'
 import type { BudgetRepository, ResolveHoldInput, StartCycleInput, TransactionFilter } from './BudgetRepository'
 
-const PROFILE_KEY = 'profile'
+const PROFILE_KEY = PROFILE_SETTING_KEY
 
 export class LocalBudgetRepository implements BudgetRepository {
   private readonly db: BudgetDatabase
