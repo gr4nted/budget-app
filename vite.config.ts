@@ -3,8 +3,9 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import type { Plugin } from 'vite'
+import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { buildContentSecurityPolicy } from './src/cloud/csp.js'
 import { isPrecacheable, renderServiceWorker, SW_FILE } from './src/pwa/swBuild.js'
 
 /** Every file under a folder, as paths relative to it with forward slashes. */
@@ -43,31 +44,21 @@ function offlineServiceWorker(): Plugin {
 }
 
 /**
- * Tells the browser what the app may load and connect to. The app only ever needs its own files,
- * so anything else, such as an injected script, is refused. Added to the built page only: the dev
- * server needs inline scripts. When cloud sync arrives, its address is added to `connect-src`.
+ * Tells the browser what the app may load and connect to (see src/cloud/csp.ts). Added to the built
+ * page only: the dev server needs inline scripts. Cloud sync adds the Supabase address, read from
+ * .env.local, to `connect-src`.
  */
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'", // charts and React set inline style attributes
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-  "worker-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join('; ')
-
 function contentSecurityPolicy(): Plugin {
+  let supabaseUrl = ''
   return {
     name: 'budget-content-security-policy',
     apply: 'build',
+    configResolved(config) {
+      supabaseUrl = loadEnv(config.mode, config.root, 'VITE_').VITE_SUPABASE_URL ?? ''
+    },
     transformIndexHtml() {
       return [
-        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY }, injectTo: 'head-prepend' },
+        { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: buildContentSecurityPolicy(supabaseUrl) }, injectTo: 'head-prepend' },
         { tag: 'meta', attrs: { name: 'referrer', content: 'no-referrer' }, injectTo: 'head-prepend' },
       ]
     },

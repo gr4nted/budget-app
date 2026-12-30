@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { CloudCard } from './CloudCard'
 import { DeviceCard } from './DeviceCard'
 import { Card, ErrorNote } from '../../components/shared/ui'
 import { getRepository } from '../../repositories/RepositoryFactory'
@@ -98,6 +99,8 @@ export default function SettingsPage() {
           {profile?.name ?? 'No name set'} · {profile?.currency ?? 'MYR'} · {profile?.timezone}
         </p>
       </Card>
+
+      <CloudCard />
 
       <DeviceCard />
 

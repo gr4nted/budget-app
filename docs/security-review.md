@@ -41,3 +41,12 @@ Scope: everything in the app as of Week 9. There is no server and no account yet
 - Add the project URL to `connect-src` in the CSP (`vite.config.ts`) and nothing else.
 - Use only the public anon key in the app, with row level security on every table. Never ship the service role key.
 - Decide what happens when the cloud copy and the local copy disagree before writing sync code.
+
+## Week 11: cloud accounts (added)
+
+- **Nobody writes to the table directly.** `records` has Row Level Security that lets a signed-in person read only their own rows, and all writes go through `push_records()`, which sets the owner from the sign-in itself, so an app bug or a tampered client cannot write into someone else's data. Both are covered by tests that run the real SQL in Postgres (`tests/sql`).
+- **Limits on the server too.** Only the ten known kinds of record, ids up to 100 characters, records up to 20 KB, batches up to 500. A device clock set far in the future cannot win every conflict, because edit times are capped at the server's time.
+- **Only the public key is in the app.** The anon key is designed to be public. The service_role key must never be added.
+- **Sign-in tokens live in local storage.** That is how the Supabase library works in a browser, and it means a script injection would expose them. The Content Security Policy is the defence, and the Supabase address is the only extra place it allows connections to.
+- **Account existence is not revealed.** Sign-in, sign-up and reset messages are worded so they do not say whether an email has an account.
+- **The password is never stored by Pocket.** Supabase Auth handles hashing and email links.
