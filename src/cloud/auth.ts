@@ -37,6 +37,20 @@ export function validateCredentials(email: string, password?: string): string | 
  */
 export function describeAuthError(error: unknown): string {
   const text = String((error as { message?: unknown })?.message ?? error ?? '').toLowerCase()
+  const code = String((error as { code?: unknown })?.code ?? (error as { status?: unknown })?.status ?? '')
+  const haystack = `${text} ${code.toLowerCase()}`
+  if (haystack.includes('signup_disabled') || haystack.includes('signups not allowed') || haystack.includes('signups are disabled')) {
+    return 'New sign-ups are switched off for this Supabase project. In Supabase, open Authentication, then Sign In / Providers, and turn on Email and "Allow new users to sign up".'
+  }
+  if (haystack.includes('api key') || haystack.includes('apikey') || haystack.includes('secret api key')) {
+    return 'Supabase did not accept the key in .env.local. Use the anon (publishable) key from Project Settings > API, never the secret or service_role key, then restart the dev server.'
+  }
+  if (haystack.includes('error sending') && haystack.includes('email')) {
+    return 'The confirmation email could not be sent. Wait a few minutes and try again.'
+  }
+  if (haystack.includes('email_address_invalid') || (haystack.includes('email address') && haystack.includes('invalid'))) {
+    return 'Supabase did not accept that email address. Try a different one.'
+  }
   if (text.includes('invalid login') || text.includes('invalid credentials')) {
     return 'That email and password do not match. Check them and try again, or reset your password.'
   }
@@ -56,5 +70,5 @@ export function describeAuthError(error: unknown): string {
   if (text.includes('session') && text.includes('missing')) {
     return 'Your sign-in expired. Open the reset link from your email again.'
   }
-  return 'Something went wrong with sign-in. Try again in a moment.'
+  return `Something went wrong with sign-in. Try again in a moment.${code ? ` (${code})` : ''}`
 }

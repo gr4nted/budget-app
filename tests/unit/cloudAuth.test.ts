@@ -30,6 +30,11 @@ describe('error messages', () => {
     expect(describeAuthError(new Error('Failed to fetch'))).toMatch(/connection/)
     expect(describeAuthError(new Error('email rate limit exceeded'))).toMatch(/Too many/)
     expect(describeAuthError(new Error('something odd'))).toMatch(/Something went wrong/)
+    expect(describeAuthError({ message: 'Signups not allowed for this instance', code: 'signup_disabled', status: 422 })).toMatch(/sign-ups are switched off/)
+    expect(describeAuthError({ message: 'Invalid API key', status: 401 })).toMatch(/anon \(publishable\) key/)
+    expect(describeAuthError({ message: 'Forbidden use of secret API key in browser' })).toMatch(/never the secret/)
+    expect(describeAuthError({ message: 'Error sending confirmation email', code: 'unexpected_failure', status: 500 })).toMatch(/could not be sent/)
+    expect(describeAuthError({ message: 'weird', code: 'some_code', status: 500 })).toMatch(/\(some_code\)/)
     for (const e of ['Invalid login credentials', 'User not found', 'User already registered']) {
       expect(describeAuthError(new Error(e)).toLowerCase()).not.toMatch(/no account|already registered|not found|exists/)
     }

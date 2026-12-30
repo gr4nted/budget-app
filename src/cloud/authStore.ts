@@ -43,6 +43,7 @@ export function createAuthStore(makeAuth: () => Promise<CloudAuth> = supabaseAut
         await action(auth)
         return true
       } catch (e) {
+        console.warn('Pocket sign-in problem:', e) // shown in the browser console to help find the cause
         set({ error: describeAuthError(e) })
         return false
       } finally {
