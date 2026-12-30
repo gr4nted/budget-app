@@ -32,3 +32,37 @@ export const STORES_V2 = {
 export const STORES_V3 = {
   recurringCommitments: 'id, active',
 }
+
+/**
+ * Version 4 adds cloud sync bookkeeping. These tables describe the other tables and are never
+ * part of a backup. `dirty` is 1 or 0 (not true/false) because IndexedDB cannot index booleans.
+ */
+export const STORES_V4 = {
+  syncMeta: 'key, dirty',
+  syncState: 'key',
+}
+
+/** What the sync engine remembers about one record: the state it last saw, and who edited it last. */
+export interface SyncMetaRow {
+  /** `${kind}/${id}` */
+  key: string
+  kind: string
+  id: string
+  /** Fingerprint of the record as last seen. A different fingerprint means it was edited here. */
+  hash: string
+  /** When it was last edited, on whichever device did that. The newest edit wins a conflict. */
+  updatedAt: string
+  deviceId: string
+  /** The record was deleted. Kept so the deletion can reach the other devices. */
+  deleted: boolean
+  /** 1 when this device has a change the cloud has not seen yet. */
+  dirty: 0 | 1
+}
+
+/** Small facts about sync itself: `device` (this device's id) and `main` (who is connected, and how far we have read). */
+export interface SyncStateRow {
+  key: string
+  deviceId?: string
+  userId?: string
+  cursor?: number
+}

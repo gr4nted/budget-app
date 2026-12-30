@@ -119,3 +119,15 @@ The engine never calls `new Date()`; callers pass `todayLocal` and `nowIso`.
 - A backup is accepted only if the whole file is valid: no duplicate ids, every transaction points to an existing account, every contribution to an existing goal, every budget to an existing cycle, and any saved profile is valid. A bad file changes nothing.
 - Restoring or erasing first downloads a safety copy of the current data.
 - The backup id stays `budget-app`, version 1, so older backups keep working.
+
+## Cloud sync
+
+- The device is the source of truth. The cloud is a synchronised copy of the same records, and the app works fully without it.
+- Edits are noticed by comparing a fingerprint of each record with the one saved at the last sync, after every change. The edit time recorded is the time of the edit, even when the device is offline for days.
+- Deleting a record leaves a marker (tombstone) so the deletion reaches other devices. Markers are kept.
+- Two devices editing the same record: the newest edit wins. An exact tie goes to the higher device id, so every device reaches the same answer. A newer edit after a deletion brings the record back.
+- Two separate budgets (this device and the cloud both already have one) are never merged. The person chooses; choosing the cloud copy downloads a backup of this device first, and nothing is changed before then.
+- Only these records sync: accounts, transactions, bills, repeating bills, holds, budgets, pay cycles, goals, goal contributions and the profile. Device-only settings never do.
+- Records from the cloud are checked with the same rules as anything typed in (limits, valid dates, positive amounts). One that fails is skipped and counted, never stored.
+- The balance and the daily allowance are always calculated from the records, never synced, so devices cannot disagree about them.
+- Erase and restore, while signed in, are edits of every record: they reach the cloud and the other devices.

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Card, ErrorNote, Field, inputClass } from '../../components/shared/ui'
 import { MIN_PASSWORD_LENGTH } from '../../cloud/auth'
 import { useAuthStore } from '../../cloud/authStore'
+import { useSyncStore } from '../../sync/wire'
 
 type Mode = 'sign-in' | 'sign-up' | 'forgot'
 
@@ -101,7 +102,7 @@ export function CloudCard() {
         <p className="text-sm">
           Signed in as <span className="font-medium">{user.email}</span>
         </p>
-        <p className="text-sm text-ink/60">Your data is still only on this device until syncing is switched on.</p>
+        <SyncStatus />
         {messages}
         <button
           type="button"
@@ -111,6 +112,7 @@ export function CloudCard() {
         >
           Sign out
         </button>
+        <p className="text-sm text-ink/60">Signing out keeps everything on this device. It just stops syncing.</p>
       </Card>
     )
   }
@@ -167,5 +169,78 @@ export function CloudCard() {
         )}
       </p>
     </Card>
+  )
+}
+
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kuala_Lumpur' })
+
+/** What sync is doing, in plain words, with the one action that makes sense. */
+export function SyncStatus() {
+  const status = useSyncStore((s) => s.status)
+  const pending = useSyncStore((s) => s.pending)
+  const lastSyncedAt = useSyncStore((s) => s.lastSyncedAt)
+  const skipped = useSyncStore((s) => s.skipped)
+  const error = useSyncStore((s) => s.error)
+  const syncNow = useSyncStore((s) => s.syncNow)
+  const useCloudCopy = useSyncStore((s) => s.useCloudCopy)
+
+  if (status === 'choose') {
+    return (
+      <div role="alert" className="space-y-3 rounded-2xl bg-lime/40 p-4">
+        <p className="font-bold">This account already has a budget</p>
+        <p className="text-sm">
+          Both this device and your cloud account have their own budget, and two separate budgets cannot be
+          merged. Nothing has been changed or uploaded. To continue, use the cloud copy here. A backup of
+          what is on this device downloads first.
+        </p>
+        {error && <p className="text-sm text-alert">{error}</p>}
+        <button type="button" onClick={() => void useCloudCopy()} className="w-full rounded-full bg-lime py-3 font-bold">
+          Use the cloud copy on this device
+        </button>
+        <p className="text-sm text-ink/60">
+          To keep this device's budget instead, sign out (below) and keep using it on its own.
+        </p>
+      </div>
+    )
+  }
+
+  const line =
+    status === 'syncing' || status === 'checking'
+      ? 'Syncing...'
+      : status === 'offline'
+        ? 'Offline. Changes are saved here and will sync when you are back online.'
+        : status === 'error'
+          ? (error ?? 'Syncing stopped. Pocket will try again.')
+          : status === 'idle'
+            ? lastSyncedAt
+              ? `Up to date. Last synced at ${clock(lastSyncedAt)}.`
+              : 'Up to date.'
+            : 'Waiting to start...'
+
+  return (
+    <div className="space-y-2">
+      <p role="status" className={`text-sm ${status === 'error' ? 'text-alert' : 'text-ink/70'}`}>
+        {line}
+      </p>
+      {pending > 0 && status !== 'syncing' && (
+        <p className="text-sm text-ink/60">
+          {pending} {pending === 1 ? 'change is' : 'changes are'} waiting to upload.
+        </p>
+      )}
+      {skipped > 0 && (
+        <p className="text-sm text-ink/60">
+          {skipped} {skipped === 1 ? 'record' : 'records'} from the cloud did not look right and {skipped === 1 ? 'was' : 'were'} ignored.
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={status === 'syncing' || status === 'checking'}
+        onClick={() => void syncNow()}
+        className="rounded-full bg-ink px-5 py-2 text-sm font-medium text-paper disabled:opacity-60"
+      >
+        Sync now
+      </button>
+    </div>
   )
 }

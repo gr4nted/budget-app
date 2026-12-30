@@ -50,3 +50,12 @@ Scope: everything in the app as of Week 9. There is no server and no account yet
 - **Sign-in tokens live in local storage.** That is how the Supabase library works in a browser, and it means a script injection would expose them. The Content Security Policy is the defence, and the Supabase address is the only extra place it allows connections to.
 - **Account existence is not revealed.** Sign-in, sign-up and reset messages are worded so they do not say whether an email has an account.
 - **The password is never stored by Pocket.** Supabase Auth handles hashing and email links.
+
+## Week 12: sync (added)
+
+- **The cloud is untrusted input.** Every record downloaded is validated with the same schemas as anything typed in, and its id must match its row. Records that fail are skipped and counted (tested with negative, huge, mis-labelled and non-object records).
+- **No direct table writes.** Uploads go through `push_records()`, which refuses an older edit than the one stored, so a device that was offline cannot overwrite newer work.
+- **Failure never loses local data.** Replacing this device's budget with the cloud copy first checks the cloud is reachable and downloads a backup; if the connection drops afterwards, the next round finishes the download.
+- **Errors shown to people are generic.** Database messages are not put on screen.
+- **Not encrypted end to end.** The cloud holds readable records (see docs/cloud-setup.md).
+- **Tombstones are kept forever.** They are tiny. If the table ever grows large, old tombstones can be purged once every device has synced past them.

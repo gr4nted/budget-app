@@ -32,7 +32,9 @@ export default defineConfig({
   webServer: {
     command: 'npx vite build && npx vite preview --port 4173 --strictPort',
     url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
+    // The built app is told about a pretend cloud address; tests/e2e/mockSupabase.ts answers for it.
+    env: { VITE_SUPABASE_URL: 'https://mock.supabase.co', VITE_SUPABASE_ANON_KEY: 'test-anon-key' },
     timeout: 120_000,
   },
 })

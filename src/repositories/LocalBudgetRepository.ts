@@ -31,6 +31,7 @@ import type {
 } from '../types'
 import type { BudgetRepository, ResolveHoldInput, StartCycleInput, TransactionFilter } from './BudgetRepository'
 
+const SYNC_TABLES = new Set(['syncMeta', 'syncState'])
 const PROFILE_KEY = PROFILE_SETTING_KEY
 
 export class LocalBudgetRepository implements BudgetRepository {
@@ -284,7 +285,11 @@ export class LocalBudgetRepository implements BudgetRepository {
     const { data } = backupSchema.parse(raw)
 
     await this.db.transaction('rw', this.db.tables, async () => {
-      await Promise.all(this.db.tables.map((table) => table.clear()))
+      // Sync bookkeeping is kept: a restore then counts as an edit of every record, and anything the
+      // backup lacks counts as a deletion, so both reach the cloud and the other devices.
+      await Promise.all(
+        this.db.tables.filter((table) => !SYNC_TABLES.has(table.name)).map((table) => table.clear()),
+      )
       await this.db.accounts.bulkPut(data.accounts)
       await this.db.transactions.bulkPut(data.transactions)
       await this.db.commitments.bulkPut(data.commitments)

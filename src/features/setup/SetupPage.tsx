@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
+import { useAuthStore } from '../../cloud/authStore'
 import { ErrorNote, Field, inputClass } from '../../components/shared/ui'
+import { CloudCard } from '../settings/CloudCard'
 import { getRepository } from '../../repositories/RepositoryFactory'
 import { useBudgetStore } from '../../stores/useBudgetStore'
 import { describeBackupError, readBackupFile } from '../../utils/backupFile'
@@ -20,6 +22,7 @@ export default function SetupPage() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [restoreError, setRestoreError] = useState<string | null>(null)
+  const cloudConfigured = useAuthStore((s) => s.configured)
 
   /** For when browser data was cleared: bring everything back from a backup file. */
   async function restore(file: File) {
@@ -126,6 +129,16 @@ export default function SetupPage() {
       </label>
       <ErrorNote message={restoreError} />
       </section>
+
+      {cloudConfigured && (
+        <section className="space-y-3 border-t border-ink/10 pt-6">
+          <h2 className="font-bold">Use Pocket on another device?</h2>
+          <p className="text-sm text-ink/60">
+            Sign in to the account you use on your other device and your budget downloads here.
+          </p>
+          <CloudCard />
+        </section>
+      )}
     </div>
   )
 }

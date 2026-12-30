@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { finishSetup, openApp, screen, useCleanApp } from './harness' // first: it installs the fake IndexedDB
 import { waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useAuthStore } from '../../src/cloud/authStore'
+import { useSyncStore } from '../../src/sync/wire'
 import { FakeAuth } from '../support/fakeAuth'
-import { finishSetup, openApp, screen, useCleanApp } from './harness'
 
 useCleanApp()
 
@@ -64,5 +65,37 @@ describe('cloud card in Settings', () => {
     useAuthStore.setState({ configured: false })
     await openSettings()
     expect(await screen.findByText(/Not set up\. Pocket works fully on this device/)).toBeInTheDocument()
+  })
+})
+
+describe('sync status in the cloud card', () => {
+  async function signedInSettings() {
+    auth.user = { id: 'u1', email: 'sam@example.com' }
+    useAuthStore.setState({ user: auth.user, status: 'signed-in' })
+    return openSettings()
+  }
+
+  it('says when everything is up to date and offers Sync now', async () => {
+    useSyncStore.setState({ status: 'idle', pending: 0, lastSyncedAt: '2026-12-21T04:00:00.000Z', skipped: 0, error: null })
+    await signedInSettings()
+    expect(await screen.findByText(/Up to date\. Last synced at/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sync now' })).toBeEnabled()
+  })
+
+  it('says how many changes are waiting while offline', async () => {
+    useSyncStore.setState({ status: 'offline', pending: 3, error: null })
+    await signedInSettings()
+    expect(await screen.findByText(/Offline\. Changes are saved here/)).toBeInTheDocument()
+    expect(screen.getByText('3 changes are waiting to upload.')).toBeInTheDocument()
+  })
+
+  it('asks before replacing a budget, and explains nothing was changed', async () => {
+    let chose = false
+    useSyncStore.setState({ status: 'choose', error: null, useCloudCopy: async () => { chose = true } })
+    const user = await signedInSettings()
+    expect(await screen.findByText('This account already has a budget')).toBeInTheDocument()
+    expect(screen.getByText(/Nothing has been changed or uploaded/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Use the cloud copy on this device' }))
+    expect(chose).toBe(true)
   })
 })

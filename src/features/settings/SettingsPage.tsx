@@ -6,6 +6,7 @@ import { Card, ErrorNote } from '../../components/shared/ui'
 import { getRepository } from '../../repositories/RepositoryFactory'
 import { eraseAllData } from '../../services/budgetService'
 import { useBudgetStore } from '../../stores/useBudgetStore'
+import { useAuthStore } from '../../cloud/authStore'
 import { backupSchema } from '../../types/schemas'
 import { describeBackupError, downloadBackup, readBackupFile } from '../../utils/backupFile'
 import { errorMessage } from '../../utils/errors'
@@ -17,6 +18,8 @@ export default function SettingsPage() {
   const load = useBudgetStore((s) => s.load)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+
+  const signedIn = () => useAuthStore.getState().status === 'signed-in'
 
   async function run(action: () => Promise<void>, describe: (e: unknown) => string = errorMessage) {
     setError(null)
@@ -45,7 +48,7 @@ export default function SettingsPage() {
       const raw = await readBackupFile(file)
       backupSchema.parse(raw)
       const sure = window.confirm(
-        'Restoring replaces everything on this device with the contents of this file. A copy of your current data will download first. Continue?',
+        `Restoring replaces everything on this device with the contents of this file. A copy of your current data will download first.${signedIn() ? ' You are signed in, so your cloud copy and your other devices will be updated to match.' : ''} Continue?`,
       )
       if (!sure) return
       await saveSafetyCopy('pocket-before-restore')
@@ -57,7 +60,7 @@ export default function SettingsPage() {
   const eraseData = () =>
     run(async () => {
       const sure = window.confirm(
-        'Erase ALL data on this device? A backup of your current data will download first, so you can restore it later. This cannot be undone.',
+        `Erase ALL data on this device? A backup of your current data will download first, so you can restore it later. This cannot be undone.${signedIn() ? ' You are signed in, so this ALSO erases your cloud copy and your budget on your other devices.' : ''}`,
       )
       if (!sure) return
       await saveSafetyCopy('pocket-before-erase')

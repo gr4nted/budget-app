@@ -54,3 +54,13 @@ Open Pocket, go to **Settings > Cloud sync**, create an account, open the email 
 
 - It stores your records (transactions, bills, budgets, goals) as JSON next to your account. It is encrypted on disk and in transit, but Supabase staff and anyone with your Supabase dashboard login could read it. Pocket does not end-to-end encrypt it.
 - Sign-in tokens are kept in your browser's local storage by the Supabase library. The Content Security Policy blocks injected scripts, which is the main defence.
+
+## Using sync
+
+- **Turn it on:** sign in under Settings > Cloud sync. If the cloud is empty, this device's budget is uploaded. On a brand new device, sign in from the first screen and your budget downloads.
+- **After that it is automatic.** A moment after each change, when you come back online, when you return to the tab, and every few minutes while it is open. **Sync now** does it immediately.
+- **Offline is fine.** Changes are saved here and sent later. Each one keeps the time you made it, even if you sync days afterwards.
+- **If two devices edit the same thing,** the later edit wins. A deletion is just an edit, so a newer edit can bring a deleted item back, and a newer deletion removes an older edit.
+- **Two separate budgets are never merged.** If you sign in on a device that already has its own budget and your account has one too, you are asked first. Nothing is uploaded or changed until you choose. Choosing the cloud copy downloads a backup of this device first.
+- **Erase and restore reach the cloud.** While signed in, "Erase all data" and "Import backup" change your cloud copy and your other devices too. The confirmation says so.
+- **Sign out** keeps everything on this device and stops syncing.
